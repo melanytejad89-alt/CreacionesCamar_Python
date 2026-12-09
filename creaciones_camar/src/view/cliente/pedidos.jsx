@@ -232,7 +232,6 @@ export default function Pedidos() {
     try {
       const pedidoCancelado = await apiFetch(`/api/pedidos/${pedido.id}/cancelar`, {
         method: "PUT",
-        body: JSON.stringify({ usuarioId: usuarioGuardado.id }),
       });
       setPedidos((anteriores) => anteriores.map((anterior) => anterior.id === pedido.id ? pedidoCancelado : anterior));
       setPedidoPorCancelar(null);

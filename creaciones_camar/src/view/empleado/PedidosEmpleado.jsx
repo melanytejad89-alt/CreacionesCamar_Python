@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import HomeNavbar from '../shared/HomeNavbar';
+import { apiFetch } from '../../utils/api';
 import { descargarReportePedidos, ESTADOS_PEDIDO } from '../../utils/pdfReports';
 
 export default function PedidosEmpleado() {
@@ -34,13 +35,13 @@ export default function PedidosEmpleado() {
     const fetchPedidos = async () => {
       try {
         const url = filtroEstado
-          ? `http://localhost:8080/api/pedidos/estado/${filtroEstado}`
-          : 'http://localhost:8080/api/pedidos';
-        const response = await fetch(url);
-        const data = await response.json();
+          ? `/api/pedidos/estado/${filtroEstado}`
+          : '/api/pedidos';
+        const data = await apiFetch(url);
         setPedidos(data);
       } catch (error) {
         console.error('Error al cargar pedidos:', error);
+        setErrorEstado(error.message || 'No se pudieron cargar los pedidos.');
       }
     };
 
@@ -50,11 +51,9 @@ export default function PedidosEmpleado() {
   const cambiarEstado = async (id, nuevoEstado) => {
     try {
       setErrorEstado('');
-      const response = await fetch(`http://localhost:8080/api/pedidos/${id}/estado/${nuevoEstado}`, {
+      await apiFetch(`/api/pedidos/${id}/estado/${nuevoEstado}`, {
         method: 'PUT',
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.message || 'No se pudo actualizar el estado.');
       setPedidos(pedidos.map(p => p.id === id ? { ...p, estado: nuevoEstado } : p));
     } catch (error) {
       console.error('Error al cambiar estado:', error);

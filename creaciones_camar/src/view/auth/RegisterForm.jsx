@@ -17,7 +17,6 @@ export default function RegisterForm() {
   });
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
-  const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
   const [tiposDocumento, setTiposDocumento] = useState([]);
   const navigate = useNavigate();
@@ -50,7 +49,6 @@ export default function RegisterForm() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    setSuccess('');
     setLoading(true);
 
     const errores = validarRegistroCompleto(formData);
@@ -80,8 +78,10 @@ export default function RegisterForm() {
         }),
       });
 
-      setSuccess('Cuenta creada exitosamente. Redirigiendo...');
-      setTimeout(() => navigate('/login'), 1800);
+      navigate('/', {
+        replace: true,
+        state: { openLogin: true, registrationSuccess: true },
+      });
     } catch (err) {
       setError(err.message || 'No se pudo conectar con el servidor de autenticación.');
       console.error(err);
@@ -100,13 +100,6 @@ export default function RegisterForm() {
             <div className="app-validation-alert alert alert-danger mb-4">
               <i className="bi bi-exclamation-circle me-2"></i>
               {error}
-            </div>
-          )}
-
-          {success && (
-            <div className="app-validation-alert alert alert-success mb-4">
-              <i className="bi bi-check-circle me-2"></i>
-              {success}
             </div>
           )}
 

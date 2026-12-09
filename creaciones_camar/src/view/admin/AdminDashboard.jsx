@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import HomeNavbar from '../shared/HomeNavbar';
+import { apiFetch } from '../../utils/api';
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState({
@@ -14,9 +15,9 @@ export default function AdminDashboard() {
     const fetchStats = async () => {
       try {
         const [usuarios, productos, pedidos] = await Promise.all([
-          fetch('http://localhost:8080/api/usuarios').then(r => r.json()),
-          fetch('http://localhost:8080/api/productos').then(r => r.json()),
-          fetch('http://localhost:8080/api/pedidos').then(r => r.json()),
+          apiFetch('/api/usuarios'),
+          apiFetch('/api/productos'),
+          apiFetch('/api/pedidos'),
         ]);
 
         const pedidosPendientes = pedidos.filter(p => p.estado === 'pendiente').length;

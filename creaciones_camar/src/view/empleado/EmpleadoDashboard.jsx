@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import HomeNavbar from '../shared/HomeNavbar';
+import { apiFetch } from '../../utils/api';
 
 export default function EmpleadoDashboard() {
   const [stats, setStats] = useState({
@@ -11,8 +12,7 @@ export default function EmpleadoDashboard() {
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        const pedidosRes = await fetch('http://localhost:8080/api/pedidos');
-        const pedidos = await pedidosRes.json();
+        const pedidos = await apiFetch('/api/pedidos');
 
         const pedidosPendientes = pedidos.filter(p => p.estado === 'pendiente').length;
         const pedidosEnvio = pedidos.filter(p => p.estado === 'confirmado').length;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import "../../styles/style_cliente.css";
 import { apiFetch } from "../../utils/api";
 import { obtenerCarrito, vaciarCarrito } from "../../utils/cart";
@@ -22,13 +22,14 @@ const CAMPOS_PAGO = {
     { nombre: "titular", etiqueta: "Nombre del titular", tipo: "text", placeholder: "Nombre completo", ayuda: "Titular de la cuenta que hizo la transferencia.", autocomplete: "name" },
     { nombre: "referencia", etiqueta: "Número de comprobante bancario", tipo: "text", placeholder: "Ej: 000123456789", ayuda: "Copia el número que aparece en el recibo cuando la transferencia queda aprobada." },
   ],
-  PayPal: [
-    { nombre: "correo", etiqueta: "Correo de tu cuenta PayPal", tipo: "email", placeholder: "tu@email.com", ayuda: "Usa el correo de la cuenta con la que realizaste el pago.", autocomplete: "email" },
-    { nombre: "referencia", etiqueta: "ID de transacción PayPal", tipo: "text", placeholder: "Ej: 8AB12345CD678901E", ayuda: "Copia el ID que aparece en el recibo enviado por PayPal." },
-  ],
   "Mercado Pago": [
     { nombre: "correo", etiqueta: "Correo de tu cuenta Mercado Pago", tipo: "email", placeholder: "tu@email.com", ayuda: "El correo asociado a la cuenta que realizó el pago.", autocomplete: "email" },
-    { nombre: "referencia", etiqueta: "ID de operación", tipo: "text", placeholder: "Ej: 123456789", ayuda: "Copia el ID que aparece en el comprobante de Mercado Pago." },
+    { nombre: "referencia", etiqueta: "ID de operación", tipo: "text", placeholder: "Ej: 123456789", ayuda: "Copia el ID que aparece en el comprobante." },
+  ],
+  PayPal: [
+    { nombre: "correo", etiqueta: "Correo de la cuenta PayPal", tipo: "email", placeholder: "tu@email.com", autocomplete: "email" },
+    { nombre: "titular", etiqueta: "Nombre del titular", tipo: "text", placeholder: "Nombre completo", autocomplete: "name" },
+    { nombre: "referencia", etiqueta: "Referencia de pago", tipo: "text", placeholder: "Ej: PP-DEMO-001", autocomplete: "off" },
   ],
 };
 
@@ -57,7 +58,12 @@ function formatearPrecio(precio, pais) {
 
 export default function Checkout() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [items] = useState(() => obtenerCarrito());
+  const orderIdFromReturn = searchParams.get("pedido");
+  const paypalOrderIdFromReturn = searchParams.get("token");
+  const paypalCancelled = searchParams.get("cancelado") === "1";
+  const regresandoDePago = Boolean(orderIdFromReturn && (paypalOrderIdFromReturn || paypalCancelled));
   const [form, setForm] = useState({
     pais: "Colombia",
     direccion: "",
@@ -67,16 +73,93 @@ export default function Checkout() {
     metodo_pago: "Nequi",
   });
   const [guardando, setGuardando] = useState(false);
+  const [telefonoCargando, setTelefonoCargando] = useState(true);
+  const [verificandoPago, setVerificandoPago] = useState(regresandoDePago);
   const [error, setError] = useState("");
   const [pagoAbierto, setPagoAbierto] = useState(false);
   const [datosPago, setDatosPago] = useState({});
+  const [pasoPaypalDemo, setPasoPaypalDemo] = useState(false);
 
   useEffect(() => {
-    if (!items.length) {
+    if (!items.length && !regresandoDePago) {
       navigate("/cliente/carrito");
       return;
     }
-  }, [items, navigate]);
+  }, [items, navigate, regresandoDePago]);
+
+  useEffect(() => {
+    let cancelado = false;
+    let usuarioGuardado;
+    try {
+      usuarioGuardado = JSON.parse(localStorage.getItem("user") || localStorage.getItem("usuario") || "{}") || {};
+    } catch {
+      setError("No pudimos cargar tu perfil. Inicia sesión nuevamente.");
+      setTelefonoCargando(false);
+      return undefined;
+    }
+
+    if (!usuarioGuardado.id) {
+      navigate("/login");
+      return undefined;
+    }
+
+    apiFetch(`/api/usuarios/${usuarioGuardado.id}`)
+      .then((perfil) => {
+        if (cancelado) return;
+        setForm((anterior) => ({ ...anterior, telefono: perfil.telefono || "" }));
+      })
+      .catch(() => {
+        if (!cancelado) {
+          setError("No pudimos cargar el teléfono de tu perfil. Intenta actualizar la página.");
+        }
+      })
+      .finally(() => {
+        if (!cancelado) setTelefonoCargando(false);
+      });
+
+    return () => {
+      cancelado = true;
+    };
+  }, [navigate]);
+
+  useEffect(() => {
+    if (!orderIdFromReturn || (!paypalOrderIdFromReturn && !paypalCancelled)) return undefined;
+    let cancelado = false;
+    const resultadoPago = paypalCancelled
+      ? apiFetch(`/api/pedidos/${orderIdFromReturn}/cancelar`, { method: "PUT" }).then(() => ({
+        estadoPago: "CANCELLED",
+      }))
+      : apiFetch(`/api/pedidos/${orderIdFromReturn}/pago/paypal/capturar`, {
+        method: "POST",
+        body: JSON.stringify({ paypalOrderId: paypalOrderIdFromReturn }),
+      });
+    resultadoPago
+      .then((resultado) => {
+        if (cancelado) return;
+        if (resultado.estadoPago === "COMPLETED") {
+          vaciarCarrito();
+          navigate("/cliente/pedidos", { replace: true });
+          return;
+        }
+        setError("Cancelaste el pago en PayPal. Puedes intentarlo de nuevo o elegir otro método.");
+      })
+      .catch((err) => {
+        if (!cancelado) setError(err.message || "No se pudo confirmar el pago de PayPal.");
+      })
+      .finally(() => {
+        if (!cancelado) setVerificandoPago(false);
+      });
+
+    return () => {
+      cancelado = true;
+    };
+  }, [navigate, orderIdFromReturn, paypalOrderIdFromReturn, paypalCancelled]);
+
+  useEffect(() => {
+    if (!error) return undefined;
+    const timeoutId = window.setTimeout(() => setError(""), 7000);
+    return () => window.clearTimeout(timeoutId);
+  }, [error]);
 
   const subtotal = useMemo(
     () => items.reduce((total, item) => total + Number(item.producto?.precio || 0) * Number(item.cantidad || 0), 0),
@@ -94,14 +177,20 @@ export default function Checkout() {
     }));
   }
 
-  function cambiarMetodoPago(metodo) {
-    actualizarCampo(metodo, "metodo_pago");
-    setDatosPago({});
-  }
-
   function cambiarPais(pais) {
     actualizarCampo(pais, "pais");
     setDatosPago((anterior) => ({ ...anterior, banco: "" }));
+  }
+
+  function cambiarMetodoPago(metodo) {
+    actualizarCampo(metodo, "metodo_pago");
+    setDatosPago({});
+    setPasoPaypalDemo(false);
+  }
+
+  function cerrarFormularioPago() {
+    setPagoAbierto(false);
+    setPasoPaypalDemo(false);
   }
 
   function abrirFormularioPago(event) {
@@ -114,17 +203,28 @@ export default function Checkout() {
     const errores = [];
     if (!form.ciudad) errores.push("Selecciona una ciudad.");
     if (!form.direccion.trim()) errores.push("Ingresa una dirección.");
-    if (!/^\d{7,}$/.test(form.telefono.trim())) errores.push("El teléfono debe contener al menos 7 números.");
+    if (!/^\+?\d{7,15}$/.test(form.telefono.trim())) {
+      errores.push("Tu perfil no tiene un teléfono válido. Actualízalo desde tu perfil para continuar con la compra.");
+    }
     setError(errores.join("\n"));
-    if (!errores.length) setPagoAbierto(true);
+    if (!errores.length) {
+      setPasoPaypalDemo(false);
+      setPagoAbierto(true);
+    }
   }
 
   async function confirmarPedido(event) {
     event.preventDefault();
+    if (form.metodo_pago === "PayPal" && !pasoPaypalDemo) {
+      setError("");
+      setPasoPaypalDemo(true);
+      return;
+    }
+
     const camposPago = CAMPOS_PAGO[form.metodo_pago] || [];
     const faltanDatos = camposPago.some((campo) => !String(datosPago[campo.nombre] || "").trim());
     if (faltanDatos) {
-      setError("Completa todos los datos del método de pago.");
+      setError("Completa los datos de pago.");
       return;
     }
 
@@ -132,12 +232,9 @@ export default function Checkout() {
     setError("");
 
     try {
-      const usuarioGuardado = JSON.parse(localStorage.getItem("user") || localStorage.getItem("usuario") || "{}") || {};
-
       await apiFetch("/api/pedidos", {
         method: "POST",
         body: JSON.stringify({
-          usuario: { id: usuarioGuardado.id },
           total,
           estado: "pendiente",
           pais: form.pais,
@@ -153,12 +250,11 @@ export default function Checkout() {
           })),
         }),
       });
-
       vaciarCarrito();
-      setPagoAbierto(false);
+      cerrarFormularioPago();
       navigate("/cliente/pedidos");
     } catch (err) {
-      setError(err.message || "No se pudo procesar el pedido.");
+      setError(err.message || "No se pudo registrar el pedido.");
     } finally {
       setGuardando(false);
     }
@@ -168,9 +264,28 @@ export default function Checkout() {
     <div className="carrito-container" style={{ gridTemplateColumns: "1.3fr 0.7fr" }}>
       <div>
         <h2 className="section-title">Confirmar compra</h2>
+        {verificandoPago && <p role="status">Confirmando el resultado del pago con PayPal...</p>}
 
         <form onSubmit={abrirFormularioPago} className="resumen-card" style={{ padding: "24px" }}>
-          {error && <div className="alert alert-danger">{error}</div>}
+          {error && (
+            <div className="checkout-validation-alert" role="alert" aria-live="polite">
+              <span className="checkout-validation-alert__icon" aria-hidden="true">
+                <i className="bi bi-exclamation-circle-fill"></i>
+              </span>
+              <div className="checkout-validation-alert__message">
+                <strong>Revisa tu pedido</strong>
+                <p>{error}</p>
+              </div>
+              <button
+                type="button"
+                className="checkout-validation-alert__close"
+                aria-label="Cerrar mensaje"
+                onClick={() => setError("")}
+              >
+                <i className="bi bi-x-lg" aria-hidden="true"></i>
+              </button>
+            </div>
+          )}
 
           <div className="row">
             <div className="col-md-6 mb-3">
@@ -227,10 +342,19 @@ export default function Checkout() {
             <label className="form-label fw-bold">Teléfono</label>
             <input
               type="tel"
-              className="form-control"
+              className="form-control checkout-registered-phone"
               value={form.telefono}
-              onChange={(e) => actualizarCampo(e.target.value, "telefono")}
+              readOnly
+              aria-describedby="checkout-phone-help"
+              autoComplete="tel"
             />
+            <small id="checkout-phone-help" className="checkout-phone-help">
+              {telefonoCargando
+                ? "Cargando el teléfono de tu perfil..."
+                : form.telefono
+                  ? "Usamos el número guardado en tu perfil. Para cambiarlo, actualízalo desde tu perfil."
+                  : "No tienes un teléfono registrado. Agrégalo desde tu perfil para continuar."}
+            </small>
           </div>
 
           <div className="mb-3">
@@ -249,7 +373,7 @@ export default function Checkout() {
           </div>
 
           <div className="d-flex gap-2 flex-wrap mt-4">
-            <button type="submit" className="btn-pagar" disabled={guardando} style={{ width: "auto" }}>
+            <button type="submit" className="btn-pagar" disabled={guardando || telefonoCargando} style={{ width: "auto" }}>
               Continuar al pago
             </button>
             <Link to="/cliente/carrito" className="btn-seguir" style={{ display: "inline-flex", justifyContent: "center", alignItems: "center", width: "auto" }}>
@@ -281,45 +405,98 @@ export default function Checkout() {
       </aside>
 
       {pagoAbierto && (
-        <div className="checkout-payment-overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setPagoAbierto(false)}>
+        <div className="checkout-payment-overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && cerrarFormularioPago()}>
           <section className="checkout-payment-modal" role="dialog" aria-modal="true" aria-labelledby="payment-modal-title">
-            <button type="button" className="checkout-payment-close" onClick={() => setPagoAbierto(false)} aria-label="Cerrar formulario de pago">×</button>
-            <div className="checkout-payment-icon" aria-hidden="true"><i className="bi bi-shield-lock"></i></div>
-            <h3 id="payment-modal-title">Completa tu pago</h3>
+            <button type="button" className="checkout-payment-close" onClick={cerrarFormularioPago} aria-label="Cerrar formulario de pago">×</button>
+            {!pasoPaypalDemo && <div className="checkout-payment-icon" aria-hidden="true"><i className="bi bi-shield-lock"></i></div>}
+            <h3 id="payment-modal-title">{pasoPaypalDemo ? "Pagar con PayPal" : "Completa tu pago"}</h3>
 
-            <div className="checkout-payment-method">
-              <span className="checkout-payment-method__icon"><i className="bi bi-credit-card-2-front"></i></span>
-              <span><small>Método seleccionado</small><strong>{form.metodo_pago}</strong></span>
-            </div>
+            {!pasoPaypalDemo && (
+              <div className="checkout-payment-method">
+                <span className="checkout-payment-method__icon"><i className="bi bi-credit-card-2-front"></i></span>
+                <span><small>Método seleccionado</small><strong>{form.metodo_pago}</strong></span>
+              </div>
+            )}
 
             <form onSubmit={confirmarPedido} className="checkout-payment-form">
-              {CAMPOS_PAGO[form.metodo_pago].map((campo) => (
-                <label key={campo.nombre}>
-                  <span>{campo.etiqueta}</span>
-                  {campo.tipo === "select" ? (
-                    <select
-                      value={datosPago[campo.nombre] || ""}
-                      onChange={(event) => setDatosPago((anterior) => ({ ...anterior, [campo.nombre]: event.target.value }))}
-                    >
-                      <option value="">{campo.placeholder}</option>
-                      {(campo.nombre === "banco" ? PAISES[form.pais].bancos : campo.opciones).map((opcion) => <option key={opcion} value={opcion}>{opcion}</option>)}
-                    </select>
-                  ) : (
-                    <input
-                      type={campo.tipo}
-                      value={datosPago[campo.nombre] || ""}
-                      placeholder={campo.placeholder}
-                      autoComplete={campo.autocomplete || "off"}
-                      onChange={(event) => setDatosPago((anterior) => ({ ...anterior, [campo.nombre]: event.target.value }))}
-                    />
-                  )}
-                </label>
-              ))}
+              {error && <p className="checkout-payment-error" role="alert">{error}</p>}
+              {form.metodo_pago === "PayPal" && pasoPaypalDemo ? (
+                <section className="paypal-demo-checkout" aria-label="Checkout de demostración">
+                  <header className="paypal-demo-header">
+                    <span className="paypal-demo-brand"><span>Pay</span><strong>Pal</strong></span>
+                    <span className="paypal-demo-badge">Demostración</span>
+                  </header>
+                  <div className="paypal-demo-merchant">
+                    <small>Pago a</small>
+                    <strong>Creaciones Camar</strong>
+                  </div>
+                  <div className="paypal-demo-total">
+                    <small>Total del pedido</small>
+                    <strong>{formatearPrecio(total, "Colombia")}</strong>
+                  </div>
+                  {CAMPOS_PAGO.PayPal.map((campo) => (
+                    <label key={campo.nombre}>
+                      <span>{campo.etiqueta}</span>
+                      <input
+                        type={campo.tipo}
+                        value={datosPago[campo.nombre] || ""}
+                        placeholder={campo.placeholder}
+                        autoComplete={campo.autocomplete}
+                        onChange={(event) => setDatosPago((anterior) => ({ ...anterior, [campo.nombre]: event.target.value }))}
+                      />
+                    </label>
+                  ))}
+                  <p className="paypal-demo-pending">
+                    <i className="bi bi-info-circle" aria-hidden="true"></i>
+                    El pedido quedará pendiente para revisión del equipo.
+                  </p>
+                </section>
+              ) : form.metodo_pago === "PayPal" ? (
+                <p>Continúa para revisar el pago y los detalles de tu pedido.</p>
+              ) : (
+                <>
+                  {CAMPOS_PAGO[form.metodo_pago].map((campo) => (
+                    <label key={campo.nombre}>
+                      <span>{campo.etiqueta}</span>
+                      {campo.tipo === "select" ? (
+                        <select
+                          value={datosPago[campo.nombre] || ""}
+                          onChange={(event) => setDatosPago((anterior) => ({ ...anterior, [campo.nombre]: event.target.value }))}
+                        >
+                          <option value="">{campo.placeholder}</option>
+                          {(campo.nombre === "banco" ? PAISES[form.pais].bancos : campo.opciones).map((opcion) => (
+                            <option key={opcion} value={opcion}>{opcion}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type={campo.tipo}
+                          value={datosPago[campo.nombre] || ""}
+                          placeholder={campo.placeholder}
+                          autoComplete={campo.autocomplete || "off"}
+                          onChange={(event) => setDatosPago((anterior) => ({ ...anterior, [campo.nombre]: event.target.value }))}
+                        />
+                      )}
+                      {campo.ayuda && <small>{campo.ayuda}</small>}
+                    </label>
+                  ))}
+                </>
+              )}
               <div className="checkout-payment-actions">
-                <button type="button" className="checkout-payment-back" onClick={() => setPagoAbierto(false)}>Volver</button>
+                <button
+                  type="button"
+                  className="checkout-payment-back"
+                  onClick={() => (pasoPaypalDemo ? setPasoPaypalDemo(false) : cerrarFormularioPago())}
+                >
+                  {pasoPaypalDemo ? "Volver" : "Cancelar"}
+                </button>
                 <button type="submit" className="checkout-payment-confirm" disabled={guardando}>
                   <i className="bi bi-check2-circle" aria-hidden="true"></i>
-                  {guardando ? "Procesando..." : "Confirmar y pagar"}
+                  {guardando
+                    ? "Procesando..."
+                    : form.metodo_pago === "PayPal"
+                      ? (pasoPaypalDemo ? "Confirmar pedido" : "Continuar con PayPal")
+                      : "Confirmar pago"}
                 </button>
               </div>
             </form>

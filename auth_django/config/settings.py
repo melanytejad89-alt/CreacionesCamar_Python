@@ -2,8 +2,11 @@ import os
 import sys
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "development-only-change-before-deployment")
 DEBUG = os.getenv("DJANGO_DEBUG", "true").lower() == "true"
 ALLOWED_HOSTS = [
@@ -43,6 +46,13 @@ USE_TZ = False
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_TOKEN_MAX_AGE = 60 * 60 * 12
+PAYPAL_CLIENT_ID = os.getenv("PAYPAL_CLIENT_ID", "")
+PAYPAL_CLIENT_SECRET = os.getenv("PAYPAL_CLIENT_SECRET", "")
+PAYPAL_API_URL = os.getenv("PAYPAL_API_URL", "https://api-m.sandbox.paypal.com").rstrip("/")
+PAYPAL_RETURN_URL = os.getenv(
+    "PAYPAL_RETURN_URL",
+    "http://localhost:5173/cliente/checkout",
+)
 PRODUCT_IMAGE_DIR = os.getenv(
     "PRODUCT_IMAGE_DIR",
     str(BASE_DIR / "media" / "productos"),

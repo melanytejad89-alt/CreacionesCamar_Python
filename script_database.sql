@@ -242,7 +242,12 @@ SELECT ciudad.nombre, pais.id_pais FROM (
     UNION ALL SELECT 'Montevideo', 'Uruguay' UNION ALL SELECT 'Salto', 'Uruguay' UNION ALL SELECT 'Ciudad de la Costa', 'Uruguay'
     UNION ALL SELECT 'Ciudad de México', 'México' UNION ALL SELECT 'Guadalajara', 'México' UNION ALL SELECT 'Monterrey', 'México'
 ) ciudad JOIN paises pais ON pais.nombre = ciudad.pais;
-INSERT INTO metodos_pago (nombre) VALUES ('Nequi'), ('Daviplata'), ('Transferencia Bancaria'), ('PayPal'), ('Mercado Pago');
+INSERT INTO metodos_pago (nombre) VALUES
+    ('Nequi'),
+    ('Daviplata'),
+    ('Transferencia Bancaria'),
+    ('PayPal'),
+    ('Mercado Pago');
 INSERT INTO categorias (tipo_categoria, descripcion) VALUES
     ('Chaqueta de cuero', 'Chaquetas premium en cuero genuino'),
     ('Impermeables', 'Chaquetas resistentes al agua y clima extremo'),

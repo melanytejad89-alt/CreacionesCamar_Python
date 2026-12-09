@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import './Home.css';
 import { validarCampoRegistro, validarRegistroCompleto } from '../utils/validacionesRegistro';
 import { authRequest } from '../utils/authApi';
@@ -41,7 +41,8 @@ const getHomeRouteByRole = (rol) => {
 };
 
 export default function Home() {
-  const [loginOpen, setLoginOpen] = useState(false);
+  const location = useLocation();
+  const [loginOpen, setLoginOpen] = useState(Boolean(location.state?.openLogin));
 
   useEffect(() => {
     if (sessionStorage.getItem('salida-confirmada') !== 'true') return undefined;
@@ -141,12 +142,17 @@ export default function Home() {
         <a href="mailto:creacionescamarsena@gmail.com">creacionescamarsena@gmail.com</a>
       </footer>
 
-      {loginOpen && <AuthModal onClose={() => setLoginOpen(false)} />}
+      {loginOpen && (
+        <AuthModal
+          onClose={() => setLoginOpen(false)}
+          registrationSuccess={location.state?.registrationSuccess}
+        />
+      )}
     </main>
   );
 }
 
-function AuthModal({ onClose }) {
+function AuthModal({ onClose, registrationSuccess = false }) {
   const [mode, setMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -154,7 +160,11 @@ function AuthModal({ onClose }) {
   const [tiposDocumento, setTiposDocumento] = useState([]);
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [success, setSuccess] = useState(
+    registrationSuccess
+      ? 'Tu cuenta fue creada. Escribe tu correo y contraseña para iniciar sesión.'
+      : '',
+  );
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
@@ -182,7 +192,6 @@ function AuthModal({ onClose }) {
   const changeMode = (nextMode) => {
     setMode(nextMode);
     setError('');
-    setSuccess('');
     setFieldErrors({});
   };
 
@@ -196,12 +205,14 @@ function AuthModal({ onClose }) {
   const handleEmailChange = (event) => {
     const { value } = event.target;
     setEmail(value);
+    setSuccess('');
     setFieldErrors((previous) => ({ ...previous, email: validarCampoRegistro('email', value) }));
   };
 
   const handlePasswordChange = (event) => {
     const { value } = event.target;
     setPassword(value);
+    setSuccess('');
     setFieldErrors((previous) => ({
       ...previous,
       password: validarCampoRegistro('password', value),
@@ -255,8 +266,19 @@ function AuthModal({ onClose }) {
       }),
     });
 
-    setSuccess('Cuenta creada exitosamente. Ahora puedes iniciar sesión.');
-    setTimeout(() => changeMode('login'), 1500);
+    setFormData({
+      nombres: '',
+      apellidos: '',
+      nuip: '',
+      tipoDocumento: { idTipo: '' },
+      telefono: '',
+      confirmPassword: '',
+    });
+    setEmail('');
+    setPassword('');
+    setFieldErrors({});
+    setMode('login');
+    setSuccess('Tu cuenta fue creada. Escribe tu correo y contraseña para iniciar sesión.');
   };
 
   const handleSubmit = async (event) => {

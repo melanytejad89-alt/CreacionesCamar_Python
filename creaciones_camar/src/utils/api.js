@@ -11,14 +11,17 @@ function obtenerToken() {
 
 export async function apiFetch(ruta, opciones = {}) {
   const token = obtenerToken();
+  const headers = {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(opciones.headers || {}),
+  };
+  if (!(opciones.body instanceof FormData) && !headers['Content-Type'] && !headers['content-type']) {
+    headers['Content-Type'] = 'application/json';
+  }
 
   const respuesta = await fetch(`${API_URL}${ruta}`, {
     ...opciones,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(opciones.headers || {}),
-    },
+    headers,
   });
 
   const data = await respuesta.json().catch(() => ({}));

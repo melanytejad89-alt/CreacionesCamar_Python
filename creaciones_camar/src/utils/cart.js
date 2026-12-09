@@ -1,15 +1,40 @@
 const CLAVE = 'carrito';
 
+function obtenerClaveCarrito() {
+  for (const claveUsuario of ['user', 'usuario']) {
+    let usuario;
+    try {
+      usuario = JSON.parse(localStorage.getItem(claveUsuario) || 'null');
+    } catch {
+      continue;
+    }
+
+    const id = usuario?.id;
+    if (id !== undefined && id !== null && String(id).trim()) {
+      const clavePorUsuario = `${CLAVE}-usuario-${String(id).trim()}`;
+      if (localStorage.getItem(clavePorUsuario) === null) {
+        const carritoAnterior = localStorage.getItem(CLAVE);
+        if (carritoAnterior !== null) {
+          localStorage.setItem(clavePorUsuario, carritoAnterior);
+          localStorage.removeItem(CLAVE);
+        }
+      }
+      return clavePorUsuario;
+    }
+  }
+  return CLAVE;
+}
+
 function leerCarrito() {
   try {
-    return JSON.parse(localStorage.getItem(CLAVE) || '[]');
+    return JSON.parse(localStorage.getItem(obtenerClaveCarrito()) || '[]');
   } catch {
     return [];
   }
 }
 
 function guardarCarrito(items) {
-  localStorage.setItem(CLAVE, JSON.stringify(items));
+  localStorage.setItem(obtenerClaveCarrito(), JSON.stringify(items));
   window.dispatchEvent(new Event('carrito-actualizado'));
 }
 
