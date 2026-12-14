@@ -37,6 +37,8 @@ function AppRoutes() {
       <Routes>
         <Route path="/login" element={<LoginForm />} />
         <Route path="/register" element={<RegisterForm />} />
+        <Route path="/recuperar-contrasena" element={<LoginForm initialRecovery />} />
+        <Route path="/restablecer-contrasena" element={<Home />} />
 
         <Route
           path="/admin"

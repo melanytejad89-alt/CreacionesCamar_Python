@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import { addPdfReportHeader, createPdfTableStyles } from "./pdfStyles.js";
+import { addPdfReportHeader, createPdfTableStyles, loadPdfLogo } from "./pdfStyles.js";
 
 export const ESTADOS_PEDIDO = {
   pendiente: "Pendiente",
@@ -21,7 +21,8 @@ function formatearEstadoPedido(estado) {
   return ESTADOS_PEDIDO[valor.toLowerCase()] || valor;
 }
 
-export function descargarReportePedidos(pedidos, { perspective = "admin" } = {}) {
+export async function descargarReportePedidos(pedidos, { perspective = "admin" } = {}) {
+  const logoDataUrl = await loadPdfLogo();
   const esEmpleado = perspective === "empleado";
   const documento = new jsPDF({ orientation: "landscape" });
   const filas = pedidos.map((pedido) => {
@@ -60,14 +61,16 @@ export function descargarReportePedidos(pedidos, { perspective = "admin" } = {})
     titulo,
     subtitulo,
     esEmpleado ? "EMPLEADO" : "ADMINISTRACIÓN",
+    logoDataUrl,
   );
   autoTable(documento, {
     ...createPdfTableStyles(documento, {
       fontSize: esEmpleado ? 7.5 : 8,
-      marginTop: 44,
+      marginTop: 56,
       continuationTitle: titulo,
+      logoDataUrl,
     }),
-    startY: 44,
+    startY: 56,
     head: [
       esEmpleado
         ? ["ID", "Cliente", "Email", "Teléfono", "Estado", "Fecha", "Dirección de entrega", "Total"]
@@ -78,7 +81,8 @@ export function descargarReportePedidos(pedidos, { perspective = "admin" } = {})
   documento.save(esEmpleado ? "reporte-pedidos-empleado.pdf" : "reporte-pedidos.pdf");
 }
 
-export function descargarReporteUsuarios(usuarios) {
+export async function descargarReporteUsuarios(usuarios) {
+  const logoDataUrl = await loadPdfLogo();
   const documento = new jsPDF({ orientation: "landscape" });
   const filas = usuarios.map((usuario) => {
     const rol = String(usuario.rol || "cliente").toLowerCase();
@@ -96,14 +100,17 @@ export function descargarReporteUsuarios(usuarios) {
     documento,
     "Reporte de usuarios",
     `Generado: ${new Date().toLocaleString("es-CO")}  ·  ${filas.length} usuarios`,
+    "ADMINISTRACIÓN",
+    logoDataUrl,
   );
   autoTable(documento, {
     ...createPdfTableStyles(documento, {
       fontSize: 9,
-      marginTop: 44,
+      marginTop: 56,
       continuationTitle: "Reporte de usuarios",
+      logoDataUrl,
     }),
-    startY: 44,
+    startY: 56,
     head: [["ID", "Nombre", "Email", "Teléfono", "Rol", "Estado"]],
     body: filas,
   });

@@ -1,6 +1,13 @@
-const AUTH_API_URL = (import.meta.env.VITE_AUTH_API_URL || 'http://localhost:8080/api/auth').replace(/\/+$/, '');
+const configuredAuthApiUrl = (import.meta.env.VITE_AUTH_API_URL || '').trim();
+const AUTH_API_URL = (
+  configuredAuthApiUrl || (import.meta.env.DEV ? 'http://localhost:8080/api/auth' : '')
+).replace(/\/+$/, '');
 
 export async function authRequest(path, options = {}) {
+  if (!AUTH_API_URL) {
+    throw new Error('Configura VITE_AUTH_API_URL para conectar con el servicio de autenticación.');
+  }
+
   const response = await fetch(`${AUTH_API_URL}${path}`, {
     ...options,
     headers: {

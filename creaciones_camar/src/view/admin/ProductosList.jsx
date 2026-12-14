@@ -3,7 +3,7 @@ import 'bootstrap/dist/css/bootstrap.min.css';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import HomeNavbar from '../shared/HomeNavbar';
-import { addPdfReportHeader, createPdfTableStyles } from '../../utils/pdfStyles';
+import { addPdfReportHeader, createPdfTableStyles, loadPdfLogo } from '../../utils/pdfStyles';
 
 export default function ProductosList() {
   const [productos, setProductos] = useState([]);
@@ -80,7 +80,8 @@ export default function ProductosList() {
     setPagina(1);
   };
 
-  const descargarReporte = () => {
+  const descargarReporte = async () => {
+    const logoDataUrl = await loadPdfLogo();
     const documento = new jsPDF({ orientation: 'landscape' });
     const filas = productosFiltrados.map((producto) => [
       producto.id,
@@ -94,10 +95,12 @@ export default function ProductosList() {
       documento,
       'Reporte de productos',
       `Generado: ${new Date().toLocaleString('es-CO')}  ·  ${filas.length} productos`,
+      'ADMINISTRACIÓN',
+      logoDataUrl,
     );
     autoTable(documento, {
-      ...createPdfTableStyles(documento, { fontSize: 9, marginTop: 44, continuationTitle: 'Reporte de productos' }),
-      startY: 44,
+      ...createPdfTableStyles(documento, { fontSize: 9, marginTop: 56, continuationTitle: 'Reporte de productos', logoDataUrl }),
+      startY: 56,
       head: [['ID', 'Nombre', 'Categoría', 'Precio', 'Stock', 'Estado']],
       body: filas,
     });

@@ -7,8 +7,10 @@ import { apiFetch } from "../../utils/api";
 import {
   addPdfContinuationHeader,
   addPdfFooter,
+  addPdfLogo,
   createPdfTableStyles,
   getPdfColors,
+  loadPdfLogo,
 } from "../../utils/pdfStyles";
 
 function normalizarEstado(estado) {
@@ -87,7 +89,8 @@ function formatearFechaCompleta(fechaTexto) {
   });
 }
 
-function descargarRecibo(pedido) {
+async function descargarRecibo(pedido) {
+  const logoDataUrl = await loadPdfLogo();
   const doc = new jsPDF();
   const colors = getPdfColors();
   const detalles = obtenerDetalles(pedido);
@@ -105,31 +108,39 @@ function descargarRecibo(pedido) {
   ]);
 
   doc.setFillColor(...colors.forest);
-  doc.rect(0, 0, 210, 39, "F");
+  doc.rect(0, 0, 210, 42, "F");
   doc.setFillColor(...colors.gold);
-  doc.rect(0, 0, 4, 39, "F");
+  doc.rect(0, 0, 4, 42, "F");
+  doc.setFillColor(...colors.pale);
+  doc.roundedRect(12, 7, 32, 32, 4, 4, "F");
+  addPdfLogo(doc, logoDataUrl, 16, 11, 24);
   doc.setTextColor(...colors.white);
-  doc.setFontSize(9);
+  doc.setFontSize(7.5);
   doc.setFont("helvetica", "bold");
-  doc.text("CREACIONES", 16, 13);
-  doc.setFontSize(24);
-  doc.setFont("times", "bold");
-  doc.text("CAMAR", 16, 25);
-  doc.setFontSize(9);
+  doc.text("CREACIONES CAMAR", 50, 12);
+  doc.setFontSize(20);
+  doc.setFont("times", "italic");
+  doc.text("Recibo de compra", 50, 24);
+  doc.setFontSize(7);
   doc.setFont("helvetica", "normal");
-  doc.text("Recibo de compra", 16, 33);
-  doc.setFontSize(8);
+  doc.text("ENTREGAS NACIONALES E INTERNACIONALES", 50, 32);
+  doc.setFontSize(7.5);
   doc.setFont("helvetica", "bold");
-  doc.text(`PEDIDO #${numeroPedido}`, 194, 17, { align: "right" });
+  doc.text(`PEDIDO #${numeroPedido}`, 194, 12, { align: "right" });
   doc.setFont("helvetica", "normal");
-  doc.text(formatearFechaCompleta(pedido.fechaPedido || pedido.created_at || pedido.fecha_pedido), 194, 25, { align: "right" });
+  doc.text(formatearFechaCompleta(pedido.fechaPedido || pedido.created_at || pedido.fecha_pedido), 194, 20, { align: "right" });
+  doc.setFillColor(...colors.olive);
+  doc.roundedRect(143, 27, 51, 8, 4, 4, "F");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7);
+  doc.text(String(pedido.estado || "pendiente").toUpperCase(), 168.5, 32.5, { align: "center" });
 
   doc.setTextColor(...colors.forest);
   doc.setFontSize(14);
   doc.setFont("times", "bold");
   doc.text("Detalle del pedido", 16, 51);
   autoTable(doc, {
-    ...createPdfTableStyles(doc, { fontSize: 9, marginTop: 45, continuationTitle: `Recibo · Pedido #${numeroPedido}` }),
+    ...createPdfTableStyles(doc, { fontSize: 9, marginTop: 45, continuationTitle: `Recibo · Pedido #${numeroPedido}`, logoDataUrl }),
     startY: 57,
     head: [["Producto", "Talla", "Cantidad", "Precio unitario", "Total"]],
     body: filas.length ? filas : [["Sin detalles", "-", "-", "-", "-"]],
@@ -151,7 +162,7 @@ function descargarRecibo(pedido) {
   const pageHeight = doc.internal.pageSize.getHeight();
   if (resumenY + Math.max(55, altoDatos) > pageHeight - 18) {
     doc.addPage();
-    addPdfContinuationHeader(doc, `Recibo · Pedido #${numeroPedido}`);
+    addPdfContinuationHeader(doc, `Recibo · Pedido #${numeroPedido}`, logoDataUrl);
     resumenY = 31;
   }
 
@@ -196,7 +207,10 @@ function descargarRecibo(pedido) {
   doc.setFontSize(9);
   doc.setTextColor(...colors.muted);
   doc.text("Gracias por comprar en Creaciones Camar.", 16, datosY + 2);
-  addPdfFooter(doc, doc.internal.getNumberOfPages(), "RECIBO DE COMPRA");
+  for (let pageNumber = 1; pageNumber <= doc.internal.getNumberOfPages(); pageNumber += 1) {
+    doc.setPage(pageNumber);
+    addPdfFooter(doc, pageNumber, "RECIBO DE COMPRA");
+  }
   doc.save(`recibo-pedido-${numeroPedido}.pdf`);
 }
 
