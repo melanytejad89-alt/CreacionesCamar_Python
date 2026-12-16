@@ -418,7 +418,7 @@ function AuthModal({ onClose, onBackToLogin, registrationSuccess = false, initia
 
               {mode === 'register' && (
                 <>
-                  <label htmlFor="modal-nuip">NUIP</label>
+                  <label htmlFor="modal-nuip">Número de documento</label>
                   <input
                     id="modal-nuip"
                     name="nuip"
@@ -437,9 +437,14 @@ function AuthModal({ onClose, onBackToLogin, registrationSuccess = false, initia
                     name="tipoDocumento"
                     value={formData.tipoDocumento?.idTipo || ''}
                     onChange={(event) => {
+                      const selectedId = event.target.value ? Number(event.target.value) : '';
+                      const selectedType = tiposDocumento.find((tipo) => tipo.idTipo === selectedId);
                       setFormData((previous) => ({
                         ...previous,
-                        tipoDocumento: { idTipo: event.target.value ? Number(event.target.value) : '' },
+                        tipoDocumento: {
+                          idTipo: selectedId,
+                          tipo: selectedType?.tipo || '',
+                        },
                       }));
                       setFieldErrors((previous) => ({ ...previous, tipoDocumento: '' }));
                     }}

@@ -2,6 +2,7 @@ const NOMBRE_REGEX = /^[A-Za-zÁÉÍÓÚáéíóúÑñÜü ]+$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TELEFONO_REGEX = /^\+?\d{7,15}$/;
 const NUIP_REGEX = /^\d{4,15}$/;
+const PASSPORT_REGEX = /^[A-Za-z0-9]{4,15}$/;
 
 function limpiarTexto(valor) {
   return String(valor ?? '').trim();
@@ -26,7 +27,20 @@ export function validarCampoRegistro(campo, valor, formData = {}) {
     if (!texto) {
       return 'El NUIP es obligatorio.';
     }
-    if (!NUIP_REGEX.test(texto)) {
+    const tipoDocumento = formData.tipoDocumento;
+    const tipoDocumentoId = typeof tipoDocumento === 'object'
+      ? Number(tipoDocumento?.idTipo || 0)
+      : Number(tipoDocumento || 0);
+    const documentName = typeof tipoDocumento === 'object'
+      ? (tipoDocumento?.tipo || tipoDocumento?.tipoDocumento || formData.tipoDocumentoNombre || '')
+      : (formData.tipoDocumentoNombre || String(tipoDocumento || ''));
+    const isAlphanumericDocument = tipoDocumentoId === 2 || tipoDocumentoId === 3 || /pasaporte|extranj/i.test(documentName);
+
+    if (isAlphanumericDocument) {
+      if (!PASSPORT_REGEX.test(texto)) {
+        return 'El pasaporte o cédula de extranjería debe contener entre 4 y 15 letras o números.';
+      }
+    } else if (!NUIP_REGEX.test(texto)) {
       return 'El NUIP debe contener solo números y tener entre 4 y 15 dígitos.';
     }
   }

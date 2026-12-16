@@ -24,6 +24,7 @@ from .common import error, json_payload, rows_as_dicts
 
 NAME_PATTERN = re.compile(r"[A-Za-zÁÉÍÓÚáéíóúÑñÜü ]{2,100}")
 NUIP_PATTERN = re.compile(r"\d{4,15}")
+PASSPORT_PATTERN = re.compile(r"[A-Za-z0-9]{4,15}")
 PHONE_PATTERN = re.compile(r"\+?\d{7,15}")
 PASSWORD_PATTERN = re.compile(r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$")
 MAX_IMPORT_SIZE = 5 * 1024 * 1024
@@ -85,7 +86,7 @@ def user_by_id(user_id):
 def _users(where="", params=None):
     with connection.cursor() as cursor:
         cursor.execute(
-            USER_SELECT + (f" WHERE {where}" if where else "") + " ORDER BY u.id_usuario, r.id_rol",
+            USER_SELECT + (f" WHERE {where}" if where else "") + " ORDER BY u.id_usuario DESC, r.id_rol",
             params or [],
         )
         return [_serialize_user(row) for row in rows_as_dicts(cursor)]
@@ -300,8 +301,6 @@ def _validate_profile(payload, current=None, require_password=False):
         raise ValueError("Los nombres son obligatorios.")
     if not NAME_PATTERN.fullmatch(surnames):
         raise ValueError("Los apellidos son obligatorios.")
-    if not NUIP_PATTERN.fullmatch(nuip):
-        raise ValueError("El NUIP debe contener solo números y tener entre 4 y 15 dígitos.")
     try:
         validate_email(email)
     except ValidationError:
@@ -317,6 +316,7 @@ def _validate_profile(payload, current=None, require_password=False):
     tipo_documento = payload.get("tipoDocumento", current.get("tipoDocumento"))
     if isinstance(tipo_documento, dict):
         tipo_documento = tipo_documento.get("idTipo")
+    tipo_documento_nombre = ""
     if tipo_documento in ("", None):
         tipo_documento_id = None
     else:
@@ -325,9 +325,17 @@ def _validate_profile(payload, current=None, require_password=False):
         except (TypeError, ValueError):
             raise ValueError("El tipo de documento seleccionado no es válido.")
         with connection.cursor() as cursor:
-            cursor.execute("SELECT id_tipo FROM tipo_documentos WHERE id_tipo = %s", [tipo_documento_id])
-            if cursor.fetchone() is None:
+            cursor.execute("SELECT id_tipo, tipo FROM tipo_documentos WHERE id_tipo = %s", [tipo_documento_id])
+            document_row = cursor.fetchone()
+            if document_row is None:
                 raise ValueError("El tipo de documento seleccionado no existe.")
+            tipo_documento_nombre = document_row[1] or ""
+
+    if tipo_documento_id is not None and tipo_documento_id in {2, 3}:
+        if not PASSPORT_PATTERN.fullmatch(nuip):
+            raise ValueError("El pasaporte o cédula de extranjería debe contener entre 4 y 15 letras o números.")
+    elif not NUIP_PATTERN.fullmatch(nuip):
+        raise ValueError("El número de documento debe contener solo números y tener entre 4 y 15 dígitos.")
 
     role = str(payload.get("rol", current.get("rol") or "cliente")).strip().lower()
     if role not in {"cliente", "empleado", "admin"}:

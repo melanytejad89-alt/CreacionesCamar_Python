@@ -24,6 +24,7 @@ from .email_backends import GmailOAuth2EmailError
 TOKEN_SALT = "creaciones-camar.auth"
 NAME_PATTERN = re.compile(r"[A-Za-zÁÉÍÓÚáéíóúÑñÜü ]{2,100}")
 NUIP_PATTERN = re.compile(r"\d{4,15}")
+PASSPORT_PATTERN = re.compile(r"[A-Za-z0-9]{4,15}")
 PHONE_PATTERN = re.compile(r"\+?\d{7,15}")
 PASSWORD_PATTERN = re.compile(r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$")
 logger = logging.getLogger(__name__)
@@ -133,8 +134,6 @@ def register(request):
 
     if not NAME_PATTERN.fullmatch(nombres) or not NAME_PATTERN.fullmatch(apellidos):
         return _error("Ingresa nombres y apellidos válidos (2 a 100 letras).", 400)
-    if not NUIP_PATTERN.fullmatch(nuip):
-        return _error("El NUIP debe contener solo números y tener entre 4 y 15 dígitos.", 400)
     try:
         validate_email(email)
     except ValidationError:
@@ -154,16 +153,28 @@ def register(request):
     except (TypeError, ValueError):
         return _error("El tipo de documento seleccionado no es válido.", 400)
 
+    tipo_documento_nombre = ""
     try:
         with transaction.atomic():
             with connection.cursor() as cursor:
                 if tipo_documento_id is not None:
                     cursor.execute(
-                        "SELECT id_tipo FROM tipo_documentos WHERE id_tipo = %s",
+                        "SELECT id_tipo, tipo FROM tipo_documentos WHERE id_tipo = %s",
                         [tipo_documento_id],
                     )
-                    if cursor.fetchone() is None:
+                    document_row = cursor.fetchone()
+                    if document_row is None:
                         return _error("El tipo de documento seleccionado no existe.", 400)
+                    tipo_documento_nombre = document_row[1] or ""
+
+                    is_alphanumeric = tipo_documento_id in {2, 3}
+                    if is_alphanumeric:
+                        if not PASSPORT_PATTERN.fullmatch(nuip):
+                            return _error("El pasaporte o cédula de extranjería debe contener entre 4 y 15 letras o números.", 400)
+                    elif not NUIP_PATTERN.fullmatch(nuip):
+                        return _error("El número de documento debe contener solo números y tener entre 4 y 15 dígitos.", 400)
+                elif not NUIP_PATTERN.fullmatch(nuip):
+                    return _error("El número de documento debe contener solo números y tener entre 4 y 15 dígitos.", 400)
 
                     #
 

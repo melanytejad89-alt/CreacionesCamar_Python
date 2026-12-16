@@ -59,6 +59,8 @@ class AuthenticationApiTests(TestCase):
                 "INSERT INTO roles (id_rol, nombre) VALUES (1, 'admin'), (2, 'empleado')"
             )
             cursor.execute("INSERT INTO tipo_documentos (id_tipo, tipo) VALUES (1, 'Cédula')")
+            cursor.execute("INSERT INTO tipo_documentos (id_tipo, tipo) VALUES (2, 'Cédula de extranjería')")
+            cursor.execute("INSERT INTO tipo_documentos (id_tipo, tipo) VALUES (3, 'Pasaporte')")
             cursor.execute(
                 """
                 INSERT INTO usuarios
@@ -98,6 +100,58 @@ class AuthenticationApiTests(TestCase):
             cursor.execute("SELECT password FROM usuarios WHERE email = %s", ["ana@example.com"])
             stored_password = cursor.fetchone()[0]
         self.assertTrue(stored_password.startswith("pbkdf2_sha256$"))
+
+    def test_register_accepts_alphanumeric_passport(self):
+        response = self.post_json(
+            "register",
+            {
+                "nombres": "Carlos",
+                "apellidos": "Ruiz",
+                "nuip": "AB123456",
+                "email": "pasaporte@example.com",
+                "tipoDocumento": {"idTipo": 3},
+                "password": "Clave123",
+            },
+        )
+
+        self.assertEqual(response.status_code, 201)
+
+    def test_register_accepts_alphanumeric_foreign_cedula(self):
+        response = self.post_json(
+            "register",
+            {
+                "nombres": "Camila",
+                "apellidos": "Torres",
+                "nuip": "EX123456",
+                "email": "extranjera@example.com",
+                "tipoDocumento": {"idTipo": 2},
+                "password": "Clave123",
+            },
+        )
+
+        self.assertEqual(response.status_code, 201)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT nuip, tipo_documento_id FROM usuarios WHERE email = %s",
+                ["extranjera@example.com"],
+            )
+            stored_document = cursor.fetchone()
+        self.assertEqual(stored_document, ("EX123456", 2))
+
+    def test_register_rejects_letters_for_numeric_document(self):
+        response = self.post_json(
+            "register",
+            {
+                "nombres": "Carlos",
+                "apellidos": "Ruiz",
+                "nuip": "AB123456",
+                "email": "cedula@example.com",
+                "tipoDocumento": {"idTipo": 1},
+                "password": "Clave123",
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
 
     def test_login_upgrades_legacy_password_and_returns_token(self):
         response = self.post_json("login", {"email": "anterior@example.com", "password": "Legacy123"})

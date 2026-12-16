@@ -54,12 +54,19 @@ export default function UsuarioForm({ self = false }) {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: name === 'tipoDocumento'
-        ? { ...(prev.tipoDocumento || {}), idTipo: value ? Number(value) : '' }
-        : value,
-    }));
+    setFormData(prev => {
+      if (name === 'tipoDocumento') {
+        const selectedType = tiposDocumento.find((tipo) => String(tipo.idTipo) === String(value));
+        return {
+          ...prev,
+          tipoDocumento: {
+            idTipo: value ? Number(value) : '',
+            tipo: selectedType?.tipo || '',
+          },
+        };
+      }
+      return { ...prev, [name]: value };
+    });
   };
 
   const handleSubmit = async (e) => {
@@ -72,6 +79,7 @@ export default function UsuarioForm({ self = false }) {
       nuip: formData.nuip,
       email: formData.email,
       telefono: formData.telefono,
+      tipoDocumento: formData.tipoDocumento,
       password: usuarioId ? (formData.password || 'Password123') : formData.password,
       confirmPassword: usuarioId ? (formData.password || 'Password123') : formData.password,
     });

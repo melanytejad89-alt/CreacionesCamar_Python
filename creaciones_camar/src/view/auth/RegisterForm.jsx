@@ -35,10 +35,17 @@ export default function RegisterForm() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    const nextFormData = { ...formData, [name]: value };
+    let nextValue = value;
+    let tipoDocumentoNombre = formData.tipoDocumentoNombre;
+    if (name === 'tipoDocumento') {
+      tipoDocumentoNombre = tiposDocumento.find((tipo) => String(tipo.idTipo) === String(value))?.tipo || '';
+      nextValue = value;
+    }
+    const nextFormData = { ...formData, [name]: nextValue, tipoDocumentoNombre };
     setFormData((prev) => ({
       ...prev,
-      [name]: value,
+      [name]: nextValue,
+      ...(name === 'tipoDocumento' ? { tipoDocumentoNombre } : {}),
     }));
     setFieldErrors((prev) => ({
       ...prev,
@@ -146,7 +153,7 @@ export default function RegisterForm() {
             </div>
 
             <div className="mb-3 text-start">
-              <label className="form-label">NUIP</label>
+              <label className="form-label">Número de documento</label>
               <input
                 type="text"
                 name="nuip"
@@ -154,8 +161,8 @@ export default function RegisterForm() {
                 value={formData.nuip}
                 onChange={handleChange}
                 maxLength="15"
-                inputMode="numeric"
-                placeholder="Solo números"
+                inputMode={/pasaporte|extranj/i.test(formData.tipoDocumentoNombre || '') ? 'text' : 'numeric'}
+                placeholder={/pasaporte|extranj/i.test(formData.tipoDocumentoNombre || '') ? 'Letras y números' : 'Solo números'}
               />
               {fieldErrors.nuip && <small className="register-field-error">{fieldErrors.nuip}</small>}
             </div>
